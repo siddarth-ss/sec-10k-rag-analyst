@@ -1,68 +1,103 @@
-\# Engineering Decisions Log
+# Engineering Decisions Log
 
+## 2026-11-12: Retry loop wasted time on final failure
 
+**Problem:** `fetch()` slept before giving up, even after the last attempt.
 
-\## 2026-11-12: Retry loop wasted time on final failure
+**What failed:** A failing request took ~16s to error out (2 + 4 + 8s of sleeps).
 
-\*\*Problem:\*\* `fetch()` slept before giving up, even after the last attempt.
+**What I changed:** Only sleep if another attempt is coming (`if attempt != retries`).
 
-\*\*What failed:\*\* A failing request took \~16s to error out (2 + 4 + 8s of sleeps).
+**Evidence:** Timed with a broken URL: ~16s → ~8s.
 
-\*\*What I changed:\*\* Only sleep if another attempt is coming (`if attempt != retries`).
+**Follow-up:** Don't retry 4xx errors like 404 at all; retry only 429 and 5xx (backlog).
 
-\*\*Evidence:\*\* Timed with a broken URL: \~16s → \~8s.
+## 2026-11-18: "Item 1A" appears 5 times in the 10-K
 
-\*\*Follow-up:\*\* Don't retry 4xx errors like 404 at all; retry only 429 and 5xx (backlog).
+**Problem:** Needed to find where each section starts.
 
+**What failed:** Searching for the first "Item 1A" hits the table of contents, not the section. Other matches are cross-references in the text.
 
+**What I changed:** Used the table of contents links (`href="#id"`) to find each section's anchor; each section ends at the next item's anchor.
 
-\## 2026-11-18: "Item 1A" appears 5 times in the 10-K
+**Tradeoff:** Depends on a linked TOC → filings without one will need a heading-pattern fallback.
 
-\*\*Problem:\*\* Needed to find where each section starts.
+**Evidence:** grep showed 5 matches (1 TOC, 1 heading, 3 cross-references); anchor `_52` confirmed as the section start.
 
-\*\*What failed:\*\* Searching for the first "Item 1A" hits the table of contents, not the section. Other matches are cross-references in the text.
+## 2026-11-19: Inconsistent item titles
 
-\*\*What I changed:\*\* Used the table of contents links (`href="#id"`) to find each section's anchor; each section ends at the next item's anchor.
+**Problem:** "Item 12" and "Item 13" had no trailing period; other items did.
 
-\*\*Tradeoff:\*\* Depends on a linked TOC → filings without one will need a heading-pattern fallback.
+**What failed:** A strict regex would silently skip those items.
 
-\*\*Evidence:\*\* grep showed 5 matches (1 TOC, 1 heading, 3 cross-references); anchor `\_52` confirmed as the section start.
+**What I changed:** Normalized titles with `.rstrip(".")` before matching.
 
+**Evidence:** All 23 items found in the TOC map.
 
+## 2026-12-02: Paragraph structure lost
 
-\## 2026-11-19: Inconsistent item titles
+**Problem:** Joining all text with spaces produced one giant line per section.
 
-\*\*Problem:\*\* "Item 12" and "Item 13" had no trailing period; other items did.
+**What failed:** Recursive chunking splits on paragraph breaks first; with none, it cuts mid-sentence.
 
-\*\*What failed:\*\* A strict regex would silently skip those items.
+**What I changed:** Insert a newline at block tags (div, p, li, tr), then separate paragraphs with blank lines.
 
-\*\*What I changed:\*\* Normalized titles with `.rstrip(".")` before matching.
+**Evidence:** Section files now have paragraph breaks.
 
-\*\*Evidence:\*\* All 23 items found in the TOC map.
+## 2026-12-02: Page footers inside section text
 
+**Problem:** "Apple Inc. | 2026 Form 10-K | 19" repeated after every page.
 
+**What failed:** Footer noise would end up in chunks and embeddings.
 
-\## 2026-12-02: Paragraph structure lost
+**What I changed:** Regex removes lines matching `<company> | <year> Form 10-K | <page>`.
 
-\*\*Problem:\*\* Joining all text with spaces produced one giant line per section.
+**Tradeoff:** Pattern is based on Apple's footer; other companies may format theirs differently.
 
-\*\*What failed:\*\* Recursive chunking splits on paragraph breaks first; with none, it cuts mid-sentence.
+**Evidence:** `grep -c "Form 10-K |"` on Item 1A → 0.
 
-\*\*What I changed:\*\* Insert a newline at block tags (div, p, li, tr), then separate paragraphs with blank lines.
+## 2026-12-03: Microsoft TOC links have titles, not item numbers
 
-\*\*Evidence:\*\* Section files now have paragraph breaks.
+**Problem:** MSFT parsed 0 items from the table of contents.
 
+**What failed:** Link text is "Business", not "Item 1", so the `Item \d+` regex never matched.
 
+**What I changed:** Fall back to the anchor ID when the link text doesn't match (`#item_1_business` → Item 1).
 
-\## 2026-12-02: Page footers inside section text
+**Tradeoff:** Relies on companies using descriptive IDs; Apple's IDs are random, so the fallback never fires there (no change to Apple's output).
 
-\*\*Problem:\*\* "Apple Inc. | 2026 Form 10-K | 19" repeated after every page.
+**Evidence:** MSFT now parses 23 items. Caught `#item5_market...` (no underscore) → regex uses `item_?`.
 
-\*\*What failed:\*\* Footer noise would end up in chunks and embeddings.
+## 2026-12-03: Page noise differs by company
 
-\*\*What I changed:\*\* Regex removes lines matching `<company> | <year> Form 10-K | <page>`.
+**Problem:** The Apple-only footer regex missed other companies' page numbers (WMT, NVDA, MSFT), "Table of Contents" (NVDA), "Parts I and II" (JPM) and "PART II, III" (MSFT).
 
-\*\*Tradeoff:\*\* Pattern is based on Apple's footer; other companies may format theirs differently.
+**What failed:** Noise would end up in chunks and embeddings.
 
-\*\*Evidence:\*\* `grep -c "Form 10-K |"` on Item 1A → 0.
+**What I changed:** Replaced the single footer regex with a NOISE list of patterns.
 
+**Tradeoff:** Dropping bare 1–3 digit lines could drop a lone number in a table; low risk because cells in a row join into one line.
+
+**Evidence:** `grep` for all noise patterns across all 5 companies' section files → 0 matches.
+
+## 2026-12-03: JPM puts MD&A and financials after Item 15
+
+**Problem:** JPM Item 7 = 396 chars ("see pages…"); Item 15 = 995K chars (the full annual report).
+
+**What failed:** Nothing for retrieval by text; only an "Item 7" metadata filter would miss JPM's MD&A.
+
+**What I changed:** Nothing yet. Kept JPM as-is for the MVP.
+
+**Tradeoff:** Section metadata is less precise for JPM. Alternative: split Item 15 by its own headings (~half a day).
+
+**Evidence:** Next: add 2 JPM MD&A questions to the eval. If they fail → split Item 15.
+
+## 2026-12-03: NVIDIA Item 8 points to Item 15
+
+**Problem:** NVDA Item 8 = 207 chars.
+
+**What failed:** Nothing. NVIDIA's financial statements live in Item 15, by design.
+
+**What I changed:** Nothing. Logged so retrieval for NVIDIA financials includes Item 15.
+
+**Evidence:** NVDA Item 15 = 105K chars, containing the financial statements.

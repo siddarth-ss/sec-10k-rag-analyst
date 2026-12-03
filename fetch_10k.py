@@ -61,8 +61,15 @@ def download(cik: str, filing: dict) -> Path:
 
 
 if __name__ == "__main__":
-    APPLE_CIK = "320193"
-    filing = latest_10k(APPLE_CIK)
-    print(f"{filing['company']}: latest 10-K filed {filing['filing_date']}")
-    path = download(APPLE_CIK, filing)
-    print(f"Saved to {path} ({path.stat().st_size / 1e6:.1f} MB)")
+    COMPANIES = {
+        "AAPL": "320193",
+        "MSFT": "789019",
+        "NVDA": "1045810",
+        "JPM": "19617",
+        "WMT": "104169",
+    }
+    for ticker, cik in COMPANIES.items():
+        filing = latest_10k(cik)
+        print(f"{ticker}: {filing['company']}, latest 10-K filed {filing['filing_date']}")
+        path = download(cik, filing)
+        print(f"   saved to {path} ({path.stat().st_size / 1e6:.1f} MB)")

@@ -11,8 +11,12 @@ warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 FILING = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/raw/320193_2026-11-03_10-K.htm")
 OUT_DIR = Path("data/sections")
 BLOCK_TAGS = {"div", "p", "li", "tr", "br", "table"}       # tags that start a new line
-FOOTER = re.compile(r"^.+\| \d{4} Form 10-K \| \d+$")      # e.g. "Apple Inc. | 2026 Form 10-K | 19"
-
+FOOTER = NOISE = [
+    re.compile(r"^.+\| \d{4} Form 10-K \| \d+$"),         # Apple footer
+    re.compile(r"^\d{1,3}$"),                             # bare page numbers
+    re.compile(r"^Table of Contents$", re.IGNORECASE),    # NVIDIA page header
+    re.compile(r"^Parts? [IV]+((,| and) [IV]+)*$", re.IGNORECASE) # "PART II", "Parts I and II", "PART II, III"  # "PART II", "Parts I and II"
+]
 
 def clean(text: str) -> str:
     """Collapse all whitespace (incl. special spaces) into single normal spaces."""
@@ -22,17 +26,31 @@ def clean(text: str) -> str:
 def clean_paragraphs(text: str) -> str:
     """Tidy each line, drop empty lines and page footers, separate paragraphs with a blank line."""
     lines = [clean(line) for line in text.split("\n")]
-    return "\n\n".join(line for line in lines if line and not FOOTER.match(line))
+    return "\n\n".join(line for line in lines if line and not any(p.match(line) for p in NOISE))
 
 
-def toc_map(soup: BeautifulSoup) -> dict[str, str]:
-    """Return {'Item 1': 'anchor_id', 'Item 1A': 'anchor_id', ...} in document order."""
+ITEM_TEXT = re.compile(r"Item \d+[A-Z]?")
+ITEM_ID = re.compile(r"item_?(\d+[a-z]?)(?:_|$)", re.IGNORECASE)
+
+
+def item_name(link):
+    """Return 'Item 7A' from the link text, or from the anchor ID as a fallback."""
+    text = clean(link.get_text()).rstrip(".")
+    if ITEM_TEXT.fullmatch(text):
+        return text
+    match = ITEM_ID.match(link["href"][1:])
+    return f"Item {match.group(1).upper()}" if match else None
+
+
+def toc_map(soup):
     sections = {}
     for link in soup.find_all("a", href=True):
         href = link["href"]
-        title = clean(link.get_text()).rstrip(".")
-        if href.startswith("#") and re.fullmatch(r"Item \d+[A-Z]?", title):
-            sections.setdefault(title, href[1:])
+        if not href.startswith("#"):
+            continue
+        name = item_name(link)
+        if name:
+            sections.setdefault(name, href[1:])
     return sections
 
 
