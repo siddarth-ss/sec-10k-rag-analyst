@@ -101,3 +101,15 @@
 **What I changed:** Nothing. Logged so retrieval for NVIDIA financials includes Item 15.
 
 **Evidence:** NVDA Item 15 = 105K chars, containing the financial statements.
+
+## 2026-12-04: Chunking strategy
+
+**Problem:** Sections are too long to retrieve or send to the LLM (NVDA Item 1A = 115K chars).
+
+**What failed:** Whole sections as retrieval units would bury the answer, cost more tokens, and make citations vague ("somewhere in Item 1A").
+
+**What I changed:** Recursive split (paragraph → sentence → hard cut) into chunks of ≤1,000 chars with 150-char overlap starting at a word boundary. Metadata on every chunk; deterministic `chunk_id` (`TICKER_DATE_itemX_NNNN`). Embeddings kept out of `chunks.jsonl` so embedding models can be swapped without re-chunking.
+
+**Tradeoff:** 1,000 chars is a starting point, not tuned; the eval will compare sizes. Tiny chunks (min 15 chars) kept because short sections like "None." are real answers.
+
+**Evidence:** 3,415 chunks; max 1,150 (1,000 + overlap), min 15; average 835, median 897. JPM = 1,638 (48%) because of its Item 15 → need a cross-company eval question to check that JPM doesn't crowd out other companies.
