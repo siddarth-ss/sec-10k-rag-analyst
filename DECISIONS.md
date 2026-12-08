@@ -113,3 +113,15 @@
 **Tradeoff:** 1,000 chars is a starting point, not tuned; the eval will compare sizes. Tiny chunks (min 15 chars) kept because short sections like "None." are real answers.
 
 **Evidence:** 3,415 chunks; max 1,150 (1,000 + overlap), min 15; average 835, median 897. JPM = 1,638 (48%) because of its Item 15 → need a cross-company eval question to check that JPM doesn't crowd out other companies.
+
+## 2026-12-07: Retrieval baseline (BM25 vs embeddings)
+
+**Problem:** Needed a first retriever and a baseline to compare improvements against.
+
+**What failed:** "How much did Apple spend on R&D?" returned 0/5 Apple chunks with BM25 and 1/5 (wrong table: cost of sales) with embeddings; the rest were Microsoft, NVIDIA and JPM. Apple's 10-K calls itself "the Company", so "Apple" barely appears; Microsoft's R&D table matched the keywords. Flattened financial tables embed poorly.
+
+**What I changed:** Built BM25 (rank-bm25) + embedding search (bge-small-en-v1.5, exact numpy cosine; 3,415 × 384 ≈ 5 MB). `index.py --model` saves one index per model; `search.py` checks the index matches `chunks.jsonl`.
+
+**Tradeoff:** No vector DB yet; exact search is ~1 ms at this size. Vector DB swap planned for v1.1 as a measured experiment.
+
+**Evidence:** NVIDIA export controls: 4/5 overlap between methods, all NVIDIA Item 1A. Walmart cybersecurity: 10/10 Walmart (rare company name helps). Apple R&D: failed → next: filter by ticker before scoring, plus hybrid RRF (scores are on different scales: BM25 14–20 vs cosine 0.80–0.85).
