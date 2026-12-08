@@ -125,3 +125,15 @@
 **Tradeoff:** No vector DB yet; exact search is ~1 ms at this size. Vector DB swap planned for v1.1 as a measured experiment.
 
 **Evidence:** NVIDIA export controls: 4/5 overlap between methods, all NVIDIA Item 1A. Walmart cybersecurity: 10/10 Walmart (rare company name helps). Apple R&D: failed → next: filter by ticker before scoring, plus hybrid RRF (scores are on different scales: BM25 14–20 vs cosine 0.80–0.85).
+
+## 2026-12-08: Metadata pre-filter + hybrid RRF
+
+**Problem:** Apple R&D query returned other companies' chunks (Dec 7 baseline: 0/5 and 1/5 Apple).
+
+**What failed:** After filtering, still no answer in the top 5: the word "apple" now matched product chunks ("Apple-branded") and filler words ("how much did") added noise.
+
+**What I changed:** `--ticker` pre-filter that selects the company's chunk positions, then scores only those (BM25 `get_batch_scores`, vector row slice). Hybrid search: top 50 from each retriever, merged with Reciprocal Rank Fusion (k=60).
+
+**Tradeoff:** Ticker is passed manually for now; query parsing (ticker extraction + removing the company name from the query) comes next. Pre-filter over masking: same results, scales with company size instead of corpus size.
+
+**Evidence:** "research and development expense" --ticker AAPL → the answer chunk (item7_0011: R&D $45,765M, +32%) is #1 in BM25, embeddings and hybrid (RRF 0.033, the max). The raw question with the filter still missed it. Backlog: table cells are joined without spaces ("development$45,765").
