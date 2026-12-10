@@ -4,3 +4,5 @@ lxml
 numpy
 rank-bm25
 sentence-transformers
+anthropic
+python-dotenv
