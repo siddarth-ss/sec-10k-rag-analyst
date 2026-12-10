@@ -137,3 +137,15 @@
 **Tradeoff:** Ticker is passed manually for now; query parsing (ticker extraction + removing the company name from the query) comes next. Pre-filter over masking: same results, scales with company size instead of corpus size.
 
 **Evidence:** "research and development expense" --ticker AAPL → the answer chunk (item7_0011: R&D $45,765M, +32%) is #1 in BM25, embeddings and hybrid (RRF 0.033, the max). The raw question with the filter still missed it. Backlog: table cells are joined without spaces ("development$45,765").
+
+## 2026-12-09: Answer generation with Claude + query parsing
+
+**Problem:** Needed cited answers from retrieved chunks, and the ticker had to come from the question itself.
+
+**What failed:** (1) `response.content[0].text` crashed: the model returned a thinking block first. (2) Answers were cut off at max_tokens=800 (thinking tokens count toward output). (3) Comparison question missed Apple's R&D chunk with 2 chunks per company.
+
+**What I changed:** `parse_query` maps company names to tickers with word-boundary regex and removes them from the search text. Prompt: numbered `<document>` tags with source labels, answer only from excerpts, cite [n], say "I don't know", treat documents as data (prompt-injection defense). Filter response blocks by type; max_tokens 2000 + warning on `stop_reason == "max_tokens"`; min 3 chunks per company for comparisons. JSON log per request.
+
+**Tradeoff:** Lookup-table parsing only knows 5 companies and their aliases; an LLM parser would handle unusual names but costs a call.
+
+**Evidence:** Apple R&D answered correctly ($45,765M, +32%, cited the MD&A chunk). "Favorite customer" → correct refusal. Comparison: 2/company → honest "don't know" for Apple; 3/company → full correct comparison, Apple's MD&A chunk was its #3 result. Latency: retrieval ~0.02s vs generation 2–6s.
