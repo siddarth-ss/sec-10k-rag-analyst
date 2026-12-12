@@ -1,54 +1,35 @@
-# sec-filings-ai-analyst
+# SEC 10-K RAG Analyst
 
-\# SEC Filings AI Analyst
+An AI analyst that answers questions about company annual reports (SEC 10-K filings), grounded in the source documents, with citations.
 
-Ask questions about public-company SEC filings and get answers grounded in the source documents, with citations.
+## Architecture
+EDGAR ingestion → section parsing → chunking with metadata → hybrid retrieval (BM25 + embeddings, RRF, ticker pre-filter) → cited answers with Claude → eval suite → FastAPI
 
+Engineering decisions and lessons learned: [DECISIONS.md](DECISIONS.md)
 
+## Roadmap
+### MVP (target: Dec 15, 2026)
+- [x] EDGAR ingestion with rate limiting and retries (5 companies: AAPL, MSFT, NVDA, JPM, WMT)
+- [x] Section parsing (TOC anchors with ID fallback, page-noise filtering)
+- [x] Chunking with metadata (3,415 chunks) + embeddings
+- [x] Hybrid retrieval: BM25 + embeddings, Reciprocal Rank Fusion, ticker pre-filter
+- [x] Query parsing + cited answers with Claude ("I don't know" when unsupported)
+- [x] 30-question labeled eval set
+- [ ] Eval run: retrieval recall, answer correctness, refusals
+- [ ] FastAPI endpoint
 
-\## Architecture (planned)
+### v1.1 (target: Dec 31, 2026)
+- [ ] Agent loop (plain Python → LangGraph)
+- [ ] Vector database (measured against exact search)
+- [ ] Docker + deployment, tests + CI
+- [ ] Tracing (OpenTelemetry → Langfuse)
 
-EDGAR ingestion → section-aware chunking → hybrid retrieval (vector + BM25) → tool-using agent → eval suite → FastAPI + Docker deployment
+### v2
+- [ ] Multi-agent comparison (orchestrator + workers, measured on the eval set)
+- [ ] MCP server exposing analyst tools
+- [ ] Voice interface
+- [ ] Text2SQL over XBRL financial data
+- [ ] Guardrails (NVIDIA NeMo) + NIM
 
-
-
-\## Roadmap
-
-
-
-\### MVP (target: Dec 15, 2026)
-
-\- \[ ] EDGAR ingestion with rate limiting and retries
-
-\- \[ ] Section-aware chunking + embeddings
-
-\- \[ ] Hybrid retrieval (vector + BM25)
-
-\- \[ ] Research agent with tools (LangGraph + Claude)
-
-\- \[ ] Eval suite: retrieval recall, citation accuracy, LLM-as-judge
-
-\- \[ ] FastAPI + Docker, deployed
-
-
-
-\### v2
-
-\- \[ ] Multi-agent verifier loop (citation checking)
-
-\- \[ ] Text2SQL over XBRL financial data
-
-\- \[ ] MCP server exposing analyst tools
-
-\- \[ ] Evals in CI (GitHub Actions) + tracing
-
-\- \[ ] Guardrails + reusable `rag-eval-kit` package
-
-\- \[ ] Web UI, demo video, write-up
-
-
-
-\## Status
-
+## Status
 🚧 In active development
-
