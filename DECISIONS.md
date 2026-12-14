@@ -149,3 +149,15 @@
 **Tradeoff:** Lookup-table parsing only knows 5 companies and their aliases; an LLM parser would handle unusual names but costs a call.
 
 **Evidence:** Apple R&D answered correctly ($45,765M, +32%, cited the MD&A chunk). "Favorite customer" → correct refusal. Comparison: 2/company → honest "don't know" for Apple; 3/company → full correct comparison, Apple's MD&A chunk was its #3 result. Latency: retrieval ~0.02s vs generation 2–6s.
+
+## 2026-12-14: First eval run (baseline)
+
+**Problem:** Needed a measured baseline instead of judging the system one query at a time.
+
+**What failed:** First run scored recall@5 63% / answers 68%, but 3 "failures" were eval bugs: missing ground-truth chunks (q08, q23, q27 had other valid chunks) and a scorer too strict on units ($57.0B vs $57,048M; "more than 10,900" vs 10,955).
+
+**What I changed:** eval.py: recall@5 against labeled chunk IDs, code-checked key numbers, refusal check, per-question traces in eval/results.jsonl. Fixed labels after verifying each chunk; added `accept_numbers` for questions with several valid figures.
+
+**Tradeoff:** Number matching is strict by design; each failure is checked by eye. Summary questions still need an LLM judge.
+
+**Evidence:** Corrected baseline: recall@5 74% (20/27), answers 76% (19/25), refusals 3/3, 0 hallucinated numbers. JPM 4/4 (no need to split Item 15). Biggest failure bucket: NVIDIA financial tables (5/7 failures).
