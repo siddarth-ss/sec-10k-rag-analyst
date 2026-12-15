@@ -6,10 +6,10 @@ Usage:
     python eval.py --model <name>  # e.g. compare a different Claude model
 
 Scores per question:
-  recall@5   - is any labeled relevant chunk in the retrieved top 5? (retrieval, no LLM)
+  hit@5      - is any labeled relevant chunk in the retrieved top 5? (retrieval, no LLM)
   correct    - does the answer contain the expected key number? (lookups / JPM / compare)
   refused    - did it say "I don't know"? (should be yes only for unanswerable questions)
-Summary questions (risk, edge_case) get recall@5 here; their answers are judged separately.
+Summary questions (risk, edge_case) get hit@5 here; their answers are judged separately.
 """
 import argparse
 import json
@@ -54,7 +54,7 @@ def refused(text):
 def score(q, text, retrieved):
     relevant = q["relevant_chunk_ids"]
     row = {
-        "recall@5": (any(c in retrieved for c in relevant) if relevant else None),
+        "hit@5": (any(c in retrieved for c in relevant) if relevant else None),
         "refused": refused(text),
         "correct": None,
         "missing_numbers": [],
@@ -101,15 +101,15 @@ if __name__ == "__main__":
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             rows.append(row)
             mark = {True: "✅", False: "❌", None: "··"}
-            print(f"{q['id']} {q['type']:12} recall {mark[row['recall@5']]}  answer {mark[row['correct']]}"
+            print(f"{q['id']} {q['type']:12} hit {mark[row['hit@5']]}  answer {mark[row['correct']]}"
                   + (f"  missing {row['missing_numbers']}" if row["missing_numbers"] else "")
                   + ("  (judge)" if q["type"] in JUDGE_TYPES else ""))
 
     print("\n=== Summary by type")
     for t in sorted({r["type"] for r in rows}):
         rs = [r for r in rows if r["type"] == t]
-        print(f"{t:12} n={len(rs):2}  recall@5 {pct([r['recall@5'] for r in rs]):12}  answer {pct([r['correct'] for r in rs])}")
-    print(f"{'ALL':12} n={len(rows):2}  recall@5 {pct([r['recall@5'] for r in rows]):12}  answer {pct([r['correct'] for r in rows])}")
+        print(f"{t:12} n={len(rs):2}  hit@5 {pct([r['hit@5'] for r in rs]):12}  answer {pct([r['correct'] for r in rs])}")
+    print(f"{'ALL':12} n={len(rows):2}  hit@5 {pct([r['hit@5'] for r in rows]):12}  answer {pct([r['correct'] for r in rows])}")
     false_refusals = [r["id"] for r in rows if r["type"] != "unanswerable" and r["refused"]]
     print(f"\nFalse refusals (said 'I don't know' to an answerable question): {false_refusals or 'none'}")
     gen = sorted(r["generation_s"] for r in rows)
