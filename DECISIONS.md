@@ -161,3 +161,15 @@
 **Tradeoff:** Number matching is strict by design; each failure is checked by eye. Summary questions still need an LLM judge.
 
 **Evidence:** Corrected baseline: hit@5  74% (20/27), answers 76% (19/25), refusals 3/3, 0 hallucinated numbers. JPM 4/4 (no need to split Item 15). Biggest failure bucket: NVIDIA financial tables (5/7 failures).
+
+## 2026-12-15: FastAPI service
+
+**Problem:** The pipeline only ran from the command line, so no other program (a frontend, an agent, a deploy target) could use it.
+
+**What failed:** Nothing broke, but a first design that created the Searcher inside the endpoint would have reloaded the embedding model and index on every request (several seconds each).
+
+**What I changed:** Added api.py with FastAPI: `POST /ask` and `GET /health`. The Searcher and Claude client load once at startup (lifespan). Pydantic models validate the request (question 3–500 chars) and fix the response shape (answer, 5 sources with chunk ID/ticker/score/preview, timing, tokens). The endpoint is a plain `def` because `answer()` blocks, so FastAPI runs it in a worker thread.
+
+**Tradeoff:** No auth, rate limiting or error handling for model failures yet (a Claude API error returns a generic 500). Fine for local use; needed before deployment in v1.1.
+
+**Evidence:** 200 OK on an Apple R&D question with AAPL sources; invalid input (empty question) correctly rejected with 422.
