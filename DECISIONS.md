@@ -173,3 +173,51 @@
 **Tradeoff:** No auth, rate limiting or error handling for model failures yet (a Claude API error returns a generic 500). Fine for local use; needed before deployment in v1.1.
 
 **Evidence:** 200 OK on an Apple R&D question with AAPL sources; invalid input (empty question) correctly rejected with 422.
+
+## 2026-12-17: Hand-written tool-calling agent loop
+
+**Problem:** The pipeline answered in one fixed pass (parse → search → answer), so it couldn't search again, rewrite a weak query, or handle multi-company questions flexibly.
+
+**What failed:** One run copied a citation ID incorrectly (`NVDA_2026-02_25_...`), so the model can't be trusted to reproduce IDs exactly.
+
+**What I changed:** agent_loop.py: Claude gets the search tool, decides tickers and queries, and loops on `stop_reason == "tool_use"`, returning `tool_result` blocks linked by `tool_use_id`. Tested on 3 questions.
+
+**Tradeoff:** More flexible but slower, costs more tokens, and is less predictable than the fixed pipeline. Not yet measured on eval.py.
+
+**Evidence:** Claude chose tickers itself, rewrote queries, searched AAPL and MSFT in parallel, searched twice for "NVIDIA 2030" and then correctly said "I don't know". The citation bug means the v1.1 graph needs a check node that validates cited IDs against chunks.jsonl.
+
+## 2026-12-17: Vector database choice: Qdrant
+
+**Problem:** Exact numpy search over 3,415 chunks is fine now but won't scale, and BM25 lives in a separate in-memory index.
+
+**What failed:** Nothing yet; this is a planned swap.
+
+**What I changed:** Chose Qdrant: ticker filtering and hybrid (sparse BM25 + dense) search in one engine, runs locally in Docker. The swap goes behind the existing Searcher interface.
+
+**Tradeoff:** pgvector appears in more job posts; Milvus is the NVIDIA GPU-index story. Qdrant adds a service to run.
+
+**Evidence:** Acceptance rule: re-run eval.py after the swap; original-30 hit@5 must stay ≥ 74%, plus a latency check.
+
+## 2026-12-21: Eval set expanded to 45 questions
+
+**Problem:** 30 questions under-tested known weak spots: only 2 comparisons, 3 refusals, no summaries for a judge, no wording edge cases.
+
+**What failed:** While labeling, found 4 incomplete labels in the original set (q02, q03, q16, q23 listed 1–3 chunks when 2–7 contain the answer), and a scorer bug: compare questions without $ amounts checked only the first number.
+
+**What I changed:** Added q31–q45 (4 table lookups, 3 unanswerable incl. distractors, 3 compare, 3 summary, 2 edge cases), labeled from the filing text: find the figure by concept, then grep the figure itself to collect every chunk that contains it. Original 30 left unchanged as the baseline.
+
+**Tradeoff:** The harder set lowers the headline score; original-30 and all-45 are now reported separately.
+
+**Evidence:** Original 30 unchanged at hit@5 74% (20/27), answers 76%. New 15: hit@5 58% (7/12). All 45: hit@5 69% (27/39), answers 73% (27/37). Refusals 6/6.
+
+## 2026-12-21: Kept Claude Haiku as the answer model
+
+**Problem:** New compare and summary questions failed; considered switching Haiku to Sonnet.
+
+**What failed:** Traces showed the failures happen before the model runs: Walmart says "associates", not "employees" (q38); "net income" and "total revenue" retrieved per-share notes and growth text instead of income-statement tables (q39, q40); each company gets 3 chunks from a generic query with names removed.
+
+**What I changed:** Nothing in the model. Fixing retrieval instead: per-company rewritten searches in the LangGraph agent, and Text2SQL for figures.
+
+**Tradeoff:** A stronger model might phrase answers better, but can't answer from chunks that don't contain the answer.
+
+**Evidence:** Company parsing (rule-based) was correct in all 3 traces. Haiku refused honestly when evidence was missing and labeled its own estimates as estimates, so still 0 hallucinated numbers.
