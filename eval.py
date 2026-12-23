@@ -29,6 +29,7 @@ RESULTS = Path("eval/results.jsonl")
 NUMBER_TYPES = {"lookup", "jpm_mdna", "compare"}
 JUDGE_TYPES = {"risk", "edge_case", "summary"}
 BASELINE_IDS = {f"q{i:02d}" for i in range(1, 31)}   # q01–q30: the frozen Dec 14 baseline
+GATE_HIT5 = 0.74 
 
 
 def key_numbers(expected, qtype):
@@ -120,3 +121,11 @@ if __name__ == "__main__":
     print(f"Generation latency: median {gen[len(gen) // 2]:.1f}s, max {gen[-1]:.1f}s | "
           f"tokens in/out: {sum(r['input_tokens'] for r in rows):,}/{sum(r['output_tokens'] for r in rows):,}")
     print(f"Per-question traces saved to {RESULTS}")
+    
+    if args.limit is None:
+        base_hits = [r["hit@5"] for r in base if r["hit@5"] is not None]
+        base_rate = sum(base_hits) / len(base_hits)
+        if base_rate < GATE_HIT5:
+            print(f"\nGATE FAILED: baseline-30 hit@5 {base_rate:.0%} < {GATE_HIT5:.0%}")
+            sys.exit(1)
+        print(f"\nGATE PASSED: baseline-30 hit@5 {base_rate:.0%} >= {GATE_HIT5:.0%}")
