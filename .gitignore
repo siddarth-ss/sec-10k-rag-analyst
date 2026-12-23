@@ -218,4 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-data/
+data/*
+!data/chunks.jsonl
+!data/index_bge-small-en-v1.5/
