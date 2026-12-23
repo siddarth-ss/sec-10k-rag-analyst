@@ -221,3 +221,15 @@
 **Tradeoff:** A stronger model might phrase answers better, but can't answer from chunks that don't contain the answer.
 
 **Evidence:** Company parsing (rule-based) was correct in all 3 traces. Haiku refused honestly when evidence was missing and labeled its own estimates as estimates, so still 0 hallucinated numbers.
+
+## 2026-12-22: Label fix and compare scoring fix
+
+**Problem:** Labeling q31–q45 showed 4 original questions (q02, q03, q16, q23) listed only some of the chunks containing their answer, and compare questions without $ amounts checked only one company's number.
+
+**What failed:** Nothing visible in the scores yet; both issues could hide or fake results.
+
+**What I changed:** Added the missing chunk IDs to q02, q03, q16, q23. key_numbers() now requires two numbers for every compare question, $ or not. Added "summary" to the judge types. eval.py prints baseline-30 separately from all questions.
+
+**Tradeoff:** Editing the baseline's labels means the 74% is re-checked, not frozen; done in a separate commit with its effect recorded.
+
+**Evidence:** Re-scoring the Dec 21 run with the fixed labels left baseline hit@5 unchanged at 20/27 (74%): q16 is a real retrieval miss, not a labeling miss.
