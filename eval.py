@@ -27,16 +27,18 @@ sys.stdout.reconfigure(encoding="utf-8")
 QUESTIONS = Path("eval/questions.jsonl")
 RESULTS = Path("eval/results.jsonl")
 NUMBER_TYPES = {"lookup", "jpm_mdna", "compare"}
-JUDGE_TYPES = {"risk", "edge_case"}
+JUDGE_TYPES = {"risk", "edge_case", "summary"}
+BASELINE_IDS = {f"q{i:02d}" for i in range(1, 31)}   # q01–q30: the frozen Dec 14 baseline
 
 
 def key_numbers(expected, qtype):
-    """The numbers an answer must contain. Dollar amounts first; otherwise the first number."""
+    """The numbers an answer must contain. Dollar amounts first; otherwise plain numbers."""
+    n = 2 if qtype == "compare" else 1
     dollars = re.findall(r"\$([\d,]+(?:\.\d+)?)", expected)
     if dollars:
-        return dollars[:2] if qtype == "compare" else dollars[:1]
+        return dollars[:n]
     plain = re.findall(r"\d[\d,]*(?:\.\d+)?", expected)
-    return plain[:1]
+    return plain[:n]
 
 
 def contains_number(text, number):
@@ -108,8 +110,10 @@ if __name__ == "__main__":
     print("\n=== Summary by type")
     for t in sorted({r["type"] for r in rows}):
         rs = [r for r in rows if r["type"] == t]
-        print(f"{t:12} n={len(rs):2}  hit@5 {pct([r['hit@5'] for r in rs]):12}  answer {pct([r['correct'] for r in rs])}")
+        print(f"{t:12} n={len(rs):2}  hit@5 {pct([r['hit@5'] for r in rs]):12}  answer {pct([r['correct'] for r in rs])}")    
     print(f"{'ALL':12} n={len(rows):2}  hit@5 {pct([r['hit@5'] for r in rows]):12}  answer {pct([r['correct'] for r in rows])}")
+    base = [r for r in rows if r["id"] in BASELINE_IDS]
+    print(f"{'BASELINE-30':12} n={len(base):2}  hit@5 {pct([r['hit@5'] for r in base]):12}  answer {pct([r['correct'] for r in base])}")
     false_refusals = [r["id"] for r in rows if r["type"] != "unanswerable" and r["refused"]]
     print(f"\nFalse refusals (said 'I don't know' to an answerable question): {false_refusals or 'none'}")
     gen = sorted(r["generation_s"] for r in rows)
