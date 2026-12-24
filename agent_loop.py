@@ -7,7 +7,6 @@ load_dotenv()
 client = anthropic.Anthropic()
 searcher = Searcher()
 
-# 1. Describe the tool to Claude (name, description, input format)
 TOOLS = [{
     "name": "search_filings",
     "description": "Search SEC 10-K filings for AAPL, MSFT, NVDA, JPM, WMT. Returns the top passages with chunk IDs.",
@@ -35,16 +34,16 @@ def run(question, max_steps=5):
         )
         messages.append({"role": "assistant", "content": response.content})
 
-        if response.stop_reason != "tool_use":                      # done
+        if response.stop_reason != "tool_use":                      
             return "".join(block.text for block in response.content if block.type == "text")
 
-        tool_results = []                                            # collect ALL tool results
+        tool_results = []                                           
         for block in response.content:
             if block.type == "tool_use":
                 print(f"Step {step + 1}: Claude called {block.name} with {block.input}")
                 result = search_filings(**block.input)
                 tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": result})
-        messages.append({"role": "user", "content": tool_results})   # ONE message, a real list
+        messages.append({"role": "user", "content": tool_results})   
     return "Stopped: too many steps."
 
 if __name__ == "__main__":

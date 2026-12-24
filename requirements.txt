@@ -5,7 +5,7 @@ numpy
 rank-bm25
 sentence-transformers
 anthropic
-python-dotenvfastapi
-uvicorn
+python-dotenv
 fastapi
 uvicorn
+pytest
