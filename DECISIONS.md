@@ -233,3 +233,27 @@
 **Tradeoff:** Editing the baseline's labels means the 74% is re-checked, not frozen; done in a separate commit with its effect recorded.
 
 **Evidence:** Re-scoring the Dec 21 run with the fixed labels left baseline hit@5 unchanged at 20/27 (74%): q16 is a real retrieval miss, not a labeling miss.
+
+## 2026-12-23: Evals gated in CI (GitHub Actions)
+
+**Problem:** Scoring and retrieval were checked by hand. A code change could quietly break the grader or lower hit@5 (the compare-scoring bug went unnoticed until traced by hand).
+
+**What failed:** Nothing yet; this is prevention. requirements.txt had a merged line (python-dotenvfastapi) that would have broken any CI install.
+
+**What I changed:** 6 pytest tests for the scoring logic (key_numbers, contains_number, score). eval.py exits 1 if baseline-30 hit@5 < GATE_HIT5 (0.74), on full runs only. GitHub Actions: tests on every push; eval on PRs to main and manual runs, only after tests pass, with the API key as a secret and traces uploaded as an artifact. Branch protection on main requires both checks, no bypass.
+
+**Tradeoff:** Each PR eval costs a few cents and ~5 min. The gate uses hit@5 (retrieval, no LLM, stable) rather than answer accuracy (LLM wording varies). Zero margin: losing one hit fails the gate.
+
+**Evidence:** Fail path tested locally (threshold raised → exit code 1). PR #1: both checks green on Linux; gate passed (≥ 74%).
+
+## 2026-12-23: Froze the eval corpus in the repo
+
+**Problem:** CI needs chunks.jsonl and the embeddings, but data/ was gitignored.
+
+**What failed:** Rebuilding in CI was the plan, but fetch_10k.py downloads each company's latest 10-K. Once NVIDIA files its next 10-K (~late Feb), CI would chunk a different filing, chunk IDs would change, and the NVDA labels would break.
+
+**What I changed:** Committed only data/chunks.jsonl (3.8 MB) and data/index_bge-small-en-v1.5/ (5.2 MB); the rest of data/ stays ignored (data/* with ! exceptions). Question embeddings are still computed live; the bge model is cached in CI.
+
+**Tradeoff:** ~9 MB in git, and the corpus never updates on its own. Moving to newer filings is a deliberate re-label + commit.
+
+**Evidence:** The CI eval on the frozen corpus passed the gate on its first run.
